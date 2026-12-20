@@ -1,0 +1,16 @@
+GMGameplayClips ships no video or sound codec and no library of others. It uses the encoders that come with the system or the browser:
+
+  Windows          Media Foundation
+  macOS, iOS       VideoToolbox, AudioToolbox, CoreVideo
+  Android          MediaCodec
+  Linux            GStreamer, when the player has it (loaded while the game runs, not shipped)
+  browsers         WebCodecs, MediaRecorder
+
+The H.264 and AAC formats are covered by patents. The makers of these systems supply the encoders. This file is not legal advice: if you sell
+or publish videos on a large scale, look into the licence terms of Via Licensing Alliance (H.264, AAC).
+
+In the demo project only
+  Noto Sans, (c) 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic), SIL Open Font License 1.1:
+  docs/licenses/NotoSans-OFL.txt
+
+Glue code (extensions/GMGameplayClips/source/code_gen, scripts ExtensionCore_* and GMGameplayClips_API) was generated with GameMaker's extgen.

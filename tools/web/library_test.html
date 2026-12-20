@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<!-- Tests GMGameplayClips.js without GameMaker: draws the self-test's picture with WebGL, plays its beeps, calls the functions as the GML wrappers do.
+     tools/web/run_library.sh runs it and checks the videos. ?simple=1 tests the way for browsers without WebCodecs. -->
+<meta charset="utf-8"><title>GMGameplayClips library test</title>
+<canvas id="canvas" width="1280" height="720"></canvas>
+<script src="/ext/GMGameplayClips.js"></script>
+<script>
+"use strict";
+const N = k => window["__EXT_NATIVE__" + k], simple = /simple=1/.test(location.search);
+window.GMGameplayClipsSimple = simple;
+let good = 0, bad = 0;
+const log = t => console.log("GMGameplayClips " + t);
+function check(name, ok, detail) { ok ? good++ : bad++; log((ok ? "PASS " : "FAIL ") + name + (ok || detail === undefined ? "" : ": " + JSON.stringify(detail))); return ok; }
+const sleep = s => new Promise(r => setTimeout(r, s * 1000));
+
+// wire
+const enc = new TextEncoder(), dec = new TextDecoder(), handlers = new Map(); let nextHandle = 1;
+function pack(...parts) {
+  const b = [], dv = new DataView(new ArrayBuffer(8)), put = n => { for (let i = 0; i < n; i++) b.push(dv.getUint8(i)); };
+  const i32 = v => { dv.setInt32(0, v, true); put(4); }, f64 = v => { dv.setFloat64(0, v, true); put(8); };
+  for (const p of parts) {
+    if (typeof p === "string") { const s = enc.encode(p); i32(s.length); b.push(...s, 0); }
+    else if (typeof p === "number") f64(p);
+    else if (typeof p === "function") { const h = nextHandle++; handlers.set(h, p); b.push(1); dv.setUint32(0, h, true); dv.setUint32(4, 0, true); put(8); }
+    else if (p === null) b.push(0);
+    else { b.push(1); for (const k of ["width", "height", "frame_rate", "buffer_seconds", "buffer_max_megabytes", "quality", "bitrate", "sound", "encoder"]) { if (p[k] === undefined) b.push(0); else { b.push(1); k === "buffer_seconds" ? f64(p[k]) : i32(p[k]); } } }
+  }
+  return new Uint8Array(b).buffer;
+}
+class Read { constructor(ab) { this.d = new DataView(ab); this.a = ab; this.p = 0; }
+  u8() { return this.d.getUint8(this.p++); } i() { this.p += 4; return this.d.getInt32(this.p - 4, true); } f() { this.p += 8; return this.d.getFloat64(this.p - 8, true); }
+  s() { const n = this.i(), t = dec.decode(new Uint8Array(this.a, this.p, n)); this.p += n + 1; return t; } b() { return !!this.u8(); } }
+function events() {
+  const ab = new ArrayBuffer(65536);
+  while (N("GMGameplayClips_invocation_handler")(ab, 65536) > 0) {
+    const r = new Read(ab); r.u8();
+    for (let n = r.u8() + r.u8() * 256; n > 0; n--) {
+      const h = r.i(); r.i();
+      if (r.u8() === 2) { handlers.delete(h); continue; }
+      r.u8(); r.p += 2; r.u8(); r.i();
+      handlers.get(h)({ type: r.i(), error: r.i(), message: r.s(), path: r.s(), progress: r.f(), seconds: r.f(), bytes: r.f(), frames: r.i(), width: r.i(), height: r.i() });
+    }
+  }
+}
+const start = (o, cb) => { const b = pack(o, cb || null); return N("gameplay_clip_start")(b, b.byteLength); };
+const save = (p, s, cb) => { const b = pack(p, s, cb || null); return N("gameplay_clip_save_last")(b, b.byteLength); };
+const record = (p, cb) => { const b = pack(p, cb || null); return N("gameplay_clip_record_start")(b, b.byteLength); };
+function stats() {
+  const ab = new ArrayBuffer(4096); N("gameplay_clip_get_stats")(ab, 4096);
+  const r = new Read(ab), o = {};
+  for (const [k, t] of Object.entries({ running: "b", recording: "b", paused: "b", width: "i", height: "i", frame_rate: "i", bitrate: "i", encoder: "s", hardware: "b", video_codec: "s", sound: "b", sound_message: "s", buffer_seconds: "f",
+    buffer_bytes: "f", memory_bytes: "f", frames_captured: "i", frames_encoded: "i", frames_dropped: "i", capture_ms: "f", encode_ms: "f", recorded_seconds: "f", recorded_bytes: "f" })) o[k] = r[t]();
+  return o;
+}
+
+// picture
+const canvas = document.getElementById("canvas"), gl = canvas.getContext("webgl", { alpha: false });
+function scene(w, h, ms, flash, top) {    // top: row 0 is the top, as in GameMaker's surfaces
+  gl.enable(gl.SCISSOR_TEST);
+  const fill = (x1, y1, x2, y2, c) => { x1 = Math.round(x1); x2 = Math.round(x2); y1 = Math.round(y1); y2 = Math.round(y2); gl.scissor(x1, top ? y1 : h - y2, x2 - x1, y2 - y1); gl.clearColor(c[0] / 255, c[1] / 255, c[2] / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT); };
+  fill(0, 0, w / 2, h / 2, [200, 40, 40]); fill(w / 2, 0, w, h / 2, [40, 180, 60]); fill(0, h / 2, w / 2, h, [40, 70, 200]); fill(w / 2, h / 2, w, h, [220, 210, 60]);
+  for (let i = 0; i < 26; i++) { const on = i === 0 || (i > 1 && ms >> (25 - i) & 1); fill(i * w / 26, h * 0.44, (i + 1) * w / 26, h * 0.56, on ? [255, 255, 255] : [0, 0, 0]); }
+  fill(w * 0.42, h * 0.08, w * 0.58, h * 0.3, flash ? [255, 255, 255] : [0, 0, 0]);
+  gl.disable(gl.SCISSOR_TEST);
+}
+let surface = null, packer = null;
+function target(w, h) {
+  const t = gl.createTexture(), f = gl.createFramebuffer();
+  gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  return { t, f, w, h };
+}
+async function makePacker() {
+  const src = await (await fetch("/shader")).text(), p = gl.createProgram();
+  for (const [k, s] of [[gl.VERTEX_SHADER, "attribute vec2 a;varying vec2 v_uv;void main(){v_uv=a*0.5+0.5;gl_Position=vec4(a,0.0,1.0);}"], [gl.FRAGMENT_SHADER, "#define GL_ES 1\nuniform sampler2D gm_BaseTexture;\n".replace("#define GL_ES 1\nuniform", "uniform highp") + src.replace("#ifdef GL_ES", "#if 1")]]) {
+    const o = gl.createShader(k); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) log("shader: " + gl.getShaderInfoLog(o)); gl.attachShader(p, o);
+  }
+  gl.linkProgram(p);
+  const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  return { p, u: n => gl.getUniformLocation(p, n) };
+}
+
+// sound
+const audio = new AudioContext(), main = audio.createGain(); main.connect(audio.destination);
+function beep() { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 1000; g.gain.value = 0.6; o.connect(g); g.connect(main); o.start(); o.stop(audio.currentTime + 0.1); }
+
+let nextBeep = 0, flashTo = 0, graphicsError = "", frames = 0;
+const t0 = performance.now();
+function frame() {
+  const ms = Math.floor(performance.now() - t0);
+  if (ms >= nextBeep) { beep(); nextBeep = ms + 1000; flashTo = ms + 100; }
+  const s = surface; frames++;
+  if (s) { gl.bindFramebuffer(gl.FRAMEBUFFER, s.f); scene(s.w, s.h, ms, ms < flashTo, true); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+  scene(canvas.width, canvas.height, ms, ms < flashTo, false);
+  const t = performance.now(), due = N("gameplay_clip_core_frame_due")(s ? s.w : canvas.width, s ? s.h : canvas.height, s ? 0 : 1);
+  let r = 0;
+  if (due === 3) r = N("gameplay_clip_core_frame_add")((performance.now() - t) * 1000);
+  if (due === 1) { gl.bindFramebuffer(gl.FRAMEBUFFER, s.f); r = N("gameplay_clip_core_frame_add")(0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+  if (due === 2) {
+    const z = N("gameplay_clip_core_frame_size")(), w = z >> 16, h = z & 65535, pw = w / 4, ph = h * 3 / 2, q = packer, shape = s.w * h / (s.h * w);
+    if (!q.target || q.target.w !== pw || q.target.h !== ph) q.target = target(pw, ph);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, q.target.f); gl.viewport(0, 0, pw, ph); gl.useProgram(q.p); gl.bindTexture(gl.TEXTURE_2D, s.t);
+    gl.uniform2f(q.u("u_size"), w, h); gl.uniform2f(q.u("u_packed"), pw, ph); gl.uniform2f(q.u("u_fit"), shape < 0.98 ? 1 / shape : 1, shape > 1.02 ? shape : 1); gl.uniform2f(q.u("u_turn"), 0, 0);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    r = N("gameplay_clip_core_frame_add")((performance.now() - t) * 1000);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height);
+  }
+  if (r !== 0 && !graphicsError) { graphicsError = r + " " + N("gameplay_clip_last_error")(); log("capture: " + graphicsError); }
+  events();
+  requestAnimationFrame(frame);
+}
+
+const P = "gmgameplayclips_autotest_", finals = {};
+function follow(name, fact, error) {
+  return new Promise(done => {
+    const path = P + name + ".mp4";
+    const cb = async e => {
+      if (e.type === 2) return;
+      finals[name] = (finals[name] || 0) + 1;
+      if (error !== undefined) check(name + " fails as it should", e.type === 4 && e.error === error, e);
+      else if (check(name + " is saved", e.type === 3, e)) {
+        check(name + " length", e.seconds >= fact.least && e.seconds <= fact.most, [e.seconds, fact]);
+        check(name + " pictures", e.frames >= e.seconds * fact.fps * 0.6 && e.frames <= e.seconds * fact.fps + 3, e);
+        const blob = await (await fetch(N("gameplay_clip_get_url")(path))).blob();
+        check(name + " bytes", blob.size === e.bytes, [blob.size, e.bytes]);
+        await fetch("/save/" + path, { method: "PUT", body: blob });
+        log("CLIP " + JSON.stringify({ file: path, seconds: e.seconds, frames: e.frames, width: e.width, height: e.height, fps: fact.fps, bytes: e.bytes, sound: fact.sound !== false, bars: fact.bars || 0, cut: fact.cut || 0, simple }));
+      }
+      done(e);
+    };
+    follow.cb = cb; follow.path = path;
+  });
+}
+const doSave = (name, s, fact, error) => { const p = follow(name, fact, error); check(name + " asked", save(follow.path, s, follow.cb) === 0, N("gameplay_clip_last_error")()); return p; };
+const doRecord = (name, fact, error) => { const p = follow(name, fact, error); check(name + " started", record(follow.path, follow.cb) === 0, N("gameplay_clip_last_error")()); return p; };
+
+async function main_test() {
+  await audio.resume();
+  packer = await makePacker();
+  requestAnimationFrame(frame);
+  await sleep(0.5);
+  log("version " + N("gameplay_clip_get_version")() + ", sound context " + audio.state + " " + audio.sampleRate + ", " + navigator.userAgent);
+  const far = simple ? 2 : 1;
+  let started = [], stopped = 0, failed = null;
+  const main = e => { if (e.type === 1) { started.push(e); log("encoder: " + e.message + " " + e.width + " x " + e.height); } if (e.type === 5) stopped++; if (e.type === 4) { failed = e; log("recorder failed: " + e.message); } };
+  check("start", start({ buffer_seconds: 8 }, main) === 0, N("gameplay_clip_last_error")());
+  await sleep(6.5);
+  const s = stats(); log("stats " + JSON.stringify(s));
+  check("one Started", started.length === 1); check("30 a second", s.frames_captured > 130 && s.frames_captured <= 200, s.frames_captured); check("few dropped", s.frames_dropped < 10, s.frames_dropped);
+  await Promise.all([doSave("last3", 3, { least: 2.9, most: simple ? 9 : 4.2, fps: 30 }), simple ? 0 : doSave("all", 0, { least: 5, most: 9, fps: 30 })]);
+  let r = doRecord("record", { least: 3.8, most: 4.4, fps: 30 }); await sleep(4); check("stop", N("gameplay_clip_record_stop")() === 0); await r;
+  r = doRecord("cancel", null, -12); await sleep(0.5); N("gameplay_clip_record_cancel")(); await r;
+  const gap = { least: 2.6, most: 3.5, fps: 30, cut: 2000 }; r = doRecord("pause", gap); await sleep(1.5); N("gameplay_clip_set_paused")(1); const p0 = performance.now(); await sleep(1);
+  if (!simple) await doSave("paused", 2, { least: 1.9, most: 3.2, fps: 30 });
+  await sleep(Math.max(0, 1)); N("gameplay_clip_set_paused")(0); gap.cut = Math.round(performance.now() - p0); await sleep(1.5); N("gameplay_clip_record_stop")(); await r;
+  r = doRecord("open", { least: 1.2, most: 1.9, fps: 30 }); await sleep(1.5); N("gameplay_clip_stop")(); await r; await sleep(0.5);
+  check("one Stopped", stopped === 1, stopped);
+  surface = target(640, 480); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  check("surface", start({ width: 320, height: 240, frame_rate: 15, sound: 0, quality: 0 }, main) === 0); await sleep(3);
+  await doSave("small", 2, { least: 1.8, most: 3.3 * far, fps: 15, sound: false }); N("gameplay_clip_stop")();
+  check("surface, tall", start({ width: 368, height: 640, buffer_seconds: 3 }, main) === 0); await sleep(5);
+  await doSave("tall", 0, { least: 2.8, most: 4.3 * far, fps: 30, bars: 1 }); N("gameplay_clip_stop")();
+  surface = null; failed = null; started = [];
+  check("software", start({ width: 640, height: 368, encoder: 2 }, main) === 0); await sleep(2.5);
+  if (failed) log("no software encoder: " + failed.message); else { await doSave("software", 2, { least: 1.5, most: 3.2, fps: 30 }); N("gameplay_clip_stop")(); }
+  check("no graphics error", !graphicsError, graphicsError);
+  check("one last event each", Object.values(finals).every(n => n === 1), finals);
+  // what recording costs, two seconds on, two off
+  start({}, main); const cost = { on: [], off: [] }; await sleep(2);
+  for (let i = 0; i < 8; i++) { const on = i % 2 === 0; N("gameplay_clip_set_paused")(on ? 0 : 1); await sleep(0.5); const f = frames, t = performance.now(); await sleep(1.5); cost[on ? "on" : "off"].push((frames - f) / (performance.now() - t) * 1000); }
+  const m = a => (a.reduce((x, y) => x + y) / a.length).toFixed(1), z = stats();
+  log("COST frames a second: " + m(cost.on) + " with, " + m(cost.off) + " without recording; capture " + z.capture_ms.toFixed(3) + " ms a picture, memory " + Math.round(z.memory_bytes / 1024) + " KB");
+  N("gameplay_clip_stop")();
+  await sleep(0.5);
+  log("done RESULT=" + (bad ? "FAIL" : "PASS") + " passed=" + good + " failed=" + bad);
+}
+main_test().catch(e => { log("FAIL exception " + e.stack); log("done RESULT=FAIL"); });
+</script>

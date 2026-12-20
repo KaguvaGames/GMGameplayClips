@@ -1,0 +1,9 @@
+{
+  "$GMShader":"",
+  "%Name":"shd_clips_pack",
+  "name":"shd_clips_pack",
+  "parent":{"name":"GMGameplayClips","path":"folders/GMGameplayClips.yy",},
+  "resourceType":"GMShader",
+  "resourceVersion":"2.0",
+  "type":1,
+}

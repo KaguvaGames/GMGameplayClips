@@ -1,0 +1,298 @@
+[gml_api]
+module GMGameplayClips;
+
+// GMGameplayClips: records gameplay to short MP4 videos with the encoder that comes with the system.
+//
+// 1. gameplay_clip_start turns the recorder on. It keeps the last seconds in memory, already compressed.
+// 2. gameplay_clip_capture (script GMGameplayClips_Tools), every frame in Draw GUI End, gives it the picture.
+// 3. gameplay_clip_save_last writes the last seconds to a file: "that was great, keep it".
+//    gameplay_clip_record_start / _stop record from now on instead, or at the same time.
+//
+// Only the game's own picture and sound are recorded: no other programs, no notifications, no microphone.
+// Functions return a GameplayClipError (Ok = 0). gameplay_clip_last_error() says in words what went wrong.
+
+// -------------------------------------------------------------------------------------------------------------------
+// Enums
+// -------------------------------------------------------------------------------------------------------------------
+
+[global, bind = typed_gml]
+enum GameplayClipError : int32
+{
+    Ok = 0,
+    NotSupported = -1,    // this system has no encoder the extension can use
+    InvalidArgument = -2,
+    NotRunning = -3,    // gameplay_clip_start first
+    AlreadyRunning = -4,
+    AlreadyRecording = -5,
+    NotRecording = -6,
+    NothingRecorded = -7,    // no picture was captured yet, or the buffer is off
+    EncoderFailed = -8,
+    FileFailed = -9,    // the file can't be written
+    FileNotFound = -10,
+    GraphicsFailed = -11,
+    Cancelled = -12,
+    Busy = -13    // the share menu is already open
+}
+
+// What a callback tells
+[global, bind = typed_gml]
+enum GameplayClipEventType : int32
+{
+    Started = 1,    // the encoder runs; width, height and message (the encoder's name) are known
+    Progress = 2,    // a file grows: progress 0 to 1 for a saved clip; seconds and bytes for a recording
+    Saved = 3,    // the file is complete
+    Failed = 4,    // error and message say why. The last event of a save, a recording or the recorder
+    Stopped = 5,    // the recorder is off; the last event
+    Shared = 6    // the share menu closed; message names the target when the system tells it
+}
+
+[global, bind = typed_gml]
+enum GameplayClipSound : int32
+{
+    None = 0,
+    Game = 1    // what the game plays, taken inside the game. No microphone, no other program
+}
+
+[global, bind = typed_gml]
+enum GameplayClipQuality : int32
+{
+    Low = 0,    // about 2 megabits a second at 1280 x 720 and 30 pictures
+    Medium = 1,    // about 4
+    High = 2    // about 8
+}
+
+// Which encoder to use
+[global, bind = typed_gml]
+enum GameplayClipEncoder : int32
+{
+    Auto = 0,    // the graphics card's or the phone's, else the system's software encoder
+    Hardware = 1,
+    Software = 2
+}
+
+// -------------------------------------------------------------------------------------------------------------------
+// Options and answers
+// -------------------------------------------------------------------------------------------------------------------
+
+// For gameplay_clip_start. Every field may be left out
+[global]
+class `[[GameplayClipOptions]]` prototype Object
+{
+    // Size of the video, 64 to 3840. Default 0: the picture's shape, its short side at most 720. Rounded to 16; set both or none
+    [field, type_hint = `int32?`]
+    property width : gmval { get; set; }
+    [field, type_hint = `int32?`]
+    property height : gmval { get; set; }
+    // Pictures a second, 5 to 60. Default 30
+    [field, type_hint = `int32?`]
+    property frame_rate : gmval { get; set; }
+    // How many seconds gameplay_clip_save_last can reach back, 0 (off) to 120. Default 15
+    [field, type_hint = `real?`]
+    property buffer_seconds : gmval { get; set; }
+    // The buffer gets shorter rather than bigger than this; the last whole second always stays. Default 64
+    [field, type_hint = `int32?`]
+    property buffer_max_megabytes : gmval { get; set; }
+    // GameplayClipQuality. Default Medium
+    [field, type_hint = `int32?`]
+    property quality : gmval { get; set; }
+    // Bits a second, instead of quality. Default 0: from quality, size and frame rate
+    [field, type_hint = `int32?`]
+    property bitrate : gmval { get; set; }
+    // GameplayClipSound. Default Game
+    [field, type_hint = `int32?`]
+    property sound : gmval { get; set; }
+    // GameplayClipEncoder. Default Auto
+    [field, type_hint = `int32?`]
+    property encoder : gmval { get; set; }
+}
+
+// What every callback gets
+[global]
+class `[[GameplayClipEvent]]` prototype Object
+{
+    // GameplayClipEventType
+    [field] property type : int32 { get; set; }
+    // GameplayClipError
+    [field] property error : int32 { get; set; }
+    [field] property message : string { get; set; }
+    // The file, as gameplay_clip_play, gameplay_clip_share and gameplay_clip_download want it
+    [field] property path : string { get; set; }
+    [field] property progress : real { get; set; }
+    // Length and size of the file
+    [field] property seconds : real { get; set; }
+    [field] property bytes : real { get; set; }
+    [field] property frames : int32 { get; set; }
+    [field] property width : int32 { get; set; }
+    [field] property height : int32 { get; set; }
+}
+
+[global]
+class `[[GameplayClipSupport]]` prototype Object
+{
+    [field] property supported : bool { get; set; }
+    // "", or in words why not
+    [field] property reason : string { get; set; }
+    // "h264", "vp9" or ""
+    [field] property video_codec : string { get; set; }
+    // "aac", "opus" or ""
+    [field] property sound_codec : string { get; set; }
+    [field] property sound : bool { get; set; }
+    [field] property sound_reason : string { get; set; }
+    // gameplay_clip_share opens the system's share menu (else it shows the file in its folder)
+    [field] property share_menu : bool { get; set; }
+    // gameplay_clip_download works (browsers)
+    [field] property download : bool { get; set; }
+}
+
+[global]
+class `[[GameplayClipStats]]` prototype Object
+{
+    [field] property running : bool { get; set; }
+    [field] property recording : bool { get; set; }
+    [field] property paused : bool { get; set; }
+    [field] property width : int32 { get; set; }
+    [field] property height : int32 { get; set; }
+    [field] property frame_rate : int32 { get; set; }
+    [field] property bitrate : int32 { get; set; }
+    // The encoder's name; "" before the first picture
+    [field] property encoder : string { get; set; }
+    [field] property hardware : bool { get; set; }
+    [field] property video_codec : string { get; set; }
+    // The game's sound is being recorded; if not, sound_message says why
+    [field] property sound : bool { get; set; }
+    [field] property sound_message : string { get; set; }
+    // What is in memory now
+    [field] property buffer_seconds : real { get; set; }
+    [field] property buffer_bytes : real { get; set; }
+    // Everything the recorder holds: the buffer, pictures on their way to the encoder, sound
+    [field] property memory_bytes : real { get; set; }
+    [field] property frames_captured : int32 { get; set; }
+    [field] property frames_encoded : int32 { get; set; }
+    // Left out because the encoder or the graphics card was too slow
+    [field] property frames_dropped : int32 { get; set; }
+    // The native part's time in the game's thread for one captured picture, and the encoder's in its own thread (averages)
+    [field] property capture_ms : real { get; set; }
+    [field] property encode_ms : real { get; set; }
+    [field] property recorded_seconds : real { get; set; }
+    [field] property recorded_bytes : real { get; set; }
+}
+
+// -------------------------------------------------------------------------------------------------------------------
+// Library
+// -------------------------------------------------------------------------------------------------------------------
+
+[global, bind = typed_gml]
+function gameplay_clip_get_version() : string;
+
+// Can this device record? Asks the system for its encoders the first time
+[global, bind = typed_gml]
+function gameplay_clip_is_supported() : bool;
+
+[global, bind = typed_gml, type_hint = `GameplayClipSupport`]
+function gameplay_clip_get_support() : gmval;
+
+// What went wrong last, in words
+[global, bind = typed_gml]
+function gameplay_clip_last_error() : string;
+
+// Stops everything. An open recording is completed first. GameMaker calls it when the game ends
+[global, bind = typed_gml]
+function gameplay_clip_shutdown() : int32;
+
+// -------------------------------------------------------------------------------------------------------------------
+// The recorder
+// -------------------------------------------------------------------------------------------------------------------
+
+// Turns the recorder on. callback(event) gets Started, then Stopped or Failed
+[global, bind = typed_gml]
+function gameplay_clip_start([type_hint = `GameplayClipOptions?`] options : gmval, [type_hint = `func?`] callback : gmval) : int32;
+
+// Turns it off and forgets the buffer. An open recording and saves that were asked for are completed first
+[global, bind = typed_gml]
+function gameplay_clip_stop() : int32;
+
+// Writes the last seconds (0: the whole buffer) to an .mp4 file. It starts at the key picture before that moment, so it can be up to
+// one second longer. callback(event) gets Progress, then Saved or Failed
+[global, bind = typed_gml]
+function gameplay_clip_save_last(path : string, seconds : real, [type_hint = `func?`] callback : gmval) : int32;
+
+// Records from now on, straight to a file, until gameplay_clip_record_stop. callback(event) gets Progress about once a second, then Saved or Failed
+[global, bind = typed_gml]
+function gameplay_clip_record_start(path : string, [type_hint = `func?`] callback : gmval) : int32;
+
+[global, bind = typed_gml]
+function gameplay_clip_record_stop() : int32;
+
+// Ends the recording and deletes its file. The callback gets Failed with Cancelled
+[global, bind = typed_gml]
+function gameplay_clip_record_cancel() : int32;
+
+// Leaves out what happens from now on (a pause menu, an advertisement) until it is called with false
+[global, bind = typed_gml]
+function gameplay_clip_set_paused(paused : bool) : int32;
+
+// Forgets the buffer, for example when a new match starts
+[global, bind = typed_gml]
+function gameplay_clip_clear_buffer() : int32;
+
+[global, bind = typed_gml]
+function gameplay_clip_is_running() : bool;
+
+[global, bind = typed_gml]
+function gameplay_clip_is_recording() : bool;
+
+[global, bind = typed_gml, type_hint = `GameplayClipStats`]
+function gameplay_clip_get_stats() : gmval;
+
+// -------------------------------------------------------------------------------------------------------------------
+// The finished file
+// -------------------------------------------------------------------------------------------------------------------
+
+// Opens the system's share menu with the video (phones, Mac, browsers that can), or shows the file in its folder (Windows, Linux).
+// Call it from a tap or click. callback(event) gets Shared or Failed
+[global, bind = typed_gml]
+function gameplay_clip_share(path : string, text : string, [type_hint = `func?`] callback : gmval) : int32;
+
+// Browsers: saves the video as a download. Elsewhere NotSupported
+[global, bind = typed_gml]
+function gameplay_clip_download(path : string) : int32;
+
+// The address that video_open needs for a clip: the full path, or a blob: address in browsers
+[global, bind = typed_gml]
+function gameplay_clip_get_url(path : string) : string;
+
+// Deletes a clip (in browsers: frees its memory)
+[global, bind = typed_gml]
+function gameplay_clip_delete(path : string) : int32;
+
+// -------------------------------------------------------------------------------------------------------------------
+// Used by gameplay_clip_capture
+// -------------------------------------------------------------------------------------------------------------------
+
+// The game's save folder
+[global, bind = typed_gml]
+function gameplay_clip_core_set_folder(folder : string) : int32;
+
+// Windows: GameMaker's Direct3D device and context
+[global, bind = typed_gml]
+function gameplay_clip_core_set_graphics(device : real, context : real) : int32;
+
+// Is it time for a picture? 0 no, 1 as it is (RGBA), 2 packed (NV12), 3 the browser's canvas
+[global, bind = typed_gml]
+function gameplay_clip_core_frame_due(source_width : real, source_height : real, screen : real) : int32;
+
+// The video's size: width * 65536 + height
+[global, bind = typed_gml]
+function gameplay_clip_core_frame_size() : int32;
+
+// Step 0: remembers the picture that is the target now. Step 1: copies it into the target. Returns 1, or 2 when it stands on its head
+[global, bind = typed_gml]
+function gameplay_clip_core_copy_screen(step : real, width : real, height : real) : int32;
+
+// 1 when the surface that is the target now keeps blue first
+[global, bind = typed_gml]
+function gameplay_clip_core_frame_swapped() : int32;
+
+// Takes the picture from the surface that is the target now
+[global, bind = typed_gml]
+function gameplay_clip_core_frame_add(microseconds : real) : int32;

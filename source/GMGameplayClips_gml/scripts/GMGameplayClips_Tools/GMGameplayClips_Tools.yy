@@ -1,0 +1,10 @@
+{
+  "$GMScript":"v1",
+  "%Name":"GMGameplayClips_Tools",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"GMGameplayClips_Tools",
+  "parent":{"name":"GMGameplayClips","path":"folders/GMGameplayClips.yy",},
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

@@ -1,0 +1,12 @@
+# downloads
+_dl/
+# build trees
+**/source/out/
+**/source/build/
+output/
+# binaries built by CMake into the extension folder
+source/GMGameplayClips_gml/extensions/GMGameplayClips/*.pdb
+source/GMGameplayClips_gml/extensions/GMGameplayClips/*.lib
+source/GMGameplayClips_gml/extensions/GMGameplayClips/*.exp
+.DS_Store
+__pycache__/

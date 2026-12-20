@@ -1,0 +1,7 @@
+<YYAndroidManifestApplicationInject>
+<provider android:name="com.gamemaker.gameplayclips.GMGameplayClipsProvider" android:authorities="${YYAndroidPackageName}.gmgameplayclips"
+    android:exported="false" android:grantUriPermissions="true" />
+</YYAndroidManifestApplicationInject>
+<YYAndroidProguard>
+-keep class com.gamemaker.gameplayclips.** { *; }
+</YYAndroidProguard>
