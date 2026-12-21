@@ -109,6 +109,11 @@ Looked up on 2026-12-20:
 - The share menus were opened only where nobody has to press anything; no clip was sent to another app.
 - A game on Windows with two graphics cards, HDR, or exclusive full screen.
 
+## Support
+
+GMGameplayClips is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva Games
+on Ko-fi: https://ko-fi.com/kaguva. Tips pay for new extensions and test devices. They are never required.
+
 ## Licence
 [LICENSE](LICENSE): free, also in games you sell, with the credit line "Uses GMGameplayClips by Kaguva Games". Others' work: [LICENSE-THIRD-PARTY.txt](LICENSE-THIRD-PARTY.txt).
 Testing: [docs/TESTING.md](docs/TESTING.md). How it works inside: [docs/HANDOFF.md](docs/HANDOFF.md).
