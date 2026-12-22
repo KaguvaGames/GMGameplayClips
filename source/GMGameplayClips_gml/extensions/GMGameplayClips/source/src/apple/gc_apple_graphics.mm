@@ -1,5 +1,6 @@
 // GMGameplayClips on Mac and iPhone: the picture goes straight from OpenGL into a CVPixelBuffer that the encoder reads. Nothing comes back
-// to the processor. Mac: glBlitFramebuffer. iPhone (OpenGL ES 2): a copy into a texture and a rectangle with a small shader.
+// to the processor. Mac: glBlitFramebuffer. iPhone (OpenGL ES 2): a rectangle with a small shader, from the surface's own texture
+// (the screen: a copy into a texture first).
 #define GL_SILENCE_DEPRECATION
 #define GLES_SILENCE_DEPRECATION
 #include "core/gc_types.h"
@@ -209,20 +210,30 @@ namespace gmgc
                 CVOpenGLESTextureRef out = nullptr;
                 if (ok)
                 {
-                    // the bound picture into a texture
+                    // a surface: its own texture is read as it is (on an iPhone a copy waited ~6 ms a frame for the graphics chip). The screen: a copy
                     const int sw = view[2], sh = view[3];
-                    glBindTexture(GL_TEXTURE_2D, copy_);
-                    if (sw != copy_w_ || sh != copy_h_)
+                    GLint kind = 0, name = 0;
+                    if (!screen && view[0] == 0 && view[1] == 0 && fbo)
                     {
-                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-                        glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, view[0], view[1], sw, sh, 0);
-                        copy_w_ = sw;
-                        copy_h_ = sh;
+                        glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &kind);
+                        if (kind == GL_TEXTURE) glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &name);
                     }
-                    else glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, view[0], view[1], sw, sh);
+                    const GLuint from = name > 0 ? static_cast<GLuint>(name) : copy_;
+                    if (from == copy_)
+                    {
+                        glBindTexture(GL_TEXTURE_2D, copy_);
+                        if (sw != copy_w_ || sh != copy_h_)
+                        {
+                            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                            glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, view[0], view[1], sw, sh, 0);
+                            copy_w_ = sw;
+                            copy_h_ = sh;
+                        }
+                        else glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, view[0], view[1], sw, sh);
+                    }
                     // and from there into the encoder's picture
                     glBindFramebuffer(GL_FRAMEBUFFER, fbo_);
                     if (!slow_)
@@ -255,7 +266,7 @@ namespace gmgc
                         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, own_, 0);
                         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) { why = "the encoder's picture can't be drawn to"; ok = false; }
                     }
-                    glBindTexture(GL_TEXTURE_2D, copy_);
+                    glBindTexture(GL_TEXTURE_2D, from);
                     if (ok)
                     {
                         for (const GLenum k : kinds) glDisable(k);

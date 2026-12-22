@@ -651,7 +651,7 @@
         var me = this, a = this.a, t = now();
         this.saves = this.saves.filter(function (s) {
             if (!all && t < s.deadline && !(me.gotVideo >= s.end && (!me.soundOn || me.gotSound >= s.end))) return true;
-            var end = Math.min(s.end, me.gotVideo), wish = s.seconds <= 0 ? -Infinity : end + me.step - s.seconds * 1e6, from = -1, file = new Mp4(me.v, a);
+            var end = Math.min(s.end, me.gotVideo), wish = end + me.step - (s.seconds > 0 ? s.seconds : me.o.buffer) * 1e6, from = -1, file = new Mp4(me.v, a);
             me.ring.forEach(function (p) { if (p.video && p.key && p.pts <= end && (from < 0 || p.pts <= wish)) from = p.pts; });
             if (from >= 0) me.ring.forEach(function (p) {
                 var heard = p.pts - a.priming;

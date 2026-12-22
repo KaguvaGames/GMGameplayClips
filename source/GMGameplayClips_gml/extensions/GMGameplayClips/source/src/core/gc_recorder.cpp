@@ -456,7 +456,9 @@ namespace gmgc
             const Save s = *it;
             it = saves_.erase(it);
             const std::int64_t one = static_cast<std::int64_t>(step_), end = std::min(s.end, got_video_);
-            const std::int64_t wish = s.seconds <= 0 ? INT64_MIN : end + one - static_cast<std::int64_t>(s.seconds * 1e6 + 0.5);
+            // 0 = the whole buffer: buffer_seconds back. What is older is still here when the encoder ran behind (trim waits for saves)
+            const double reach = s.seconds <= 0 ? set_.buffer : s.seconds;
+            const std::int64_t wish = end + one - static_cast<std::int64_t>(reach * 1e6 + 0.5);
             std::int64_t from = -1;
             for (const PacketPtr& p : ring_)
                 if (p->video && p->key && p->pts <= end && (from < 0 || p->pts <= wish)) from = p->pts;

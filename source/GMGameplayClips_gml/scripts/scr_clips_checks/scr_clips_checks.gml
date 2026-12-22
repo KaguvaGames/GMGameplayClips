@@ -95,7 +95,10 @@ function ClipsChecks() constructor
             surface_set_target(source);
             draw_scene(source_w, source_h);
             surface_reset_target();
+            var _t = get_timer();
             _r = gameplay_clip_capture(source);
+            global.demo_capture_us = get_timer() - _t;    // only the call (Draw GUI End times everything)
+            global.demo_capture_set = true;
         }
         else _r = gameplay_clip_capture();
         if (_r != GameplayClipError.Ok && capture_error == 0) { capture_error = _r; demo_log("capture: " + string(_r) + " " + gameplay_clip_last_error()); }
@@ -152,7 +155,7 @@ function ClipsChecks() constructor
         check(_path + " bytes", _e.bytes > 2000);
         if (os_browser == browser_not_a_browser) check(_path + " is there", file_exists(_path));
         var _s = gameplay_clip_get_stats(), _fact = { file: _path, seconds: _e.seconds, frames: _e.frames, width: _e.width, height: _e.height, fps: _f.fps, bytes: _e.bytes,
-            sound: _f[$ "sound"] ?? _s.sound, bars: _f[$ "bars"] ?? 0, cut: _f[$ "cut"] == undefined ? 0 : paused_ms, game_ms: frame_ms, longest_ms: longest_ms, simple: simple, codec: support.video_codec };
+            sound: _f[$ "sound"] ?? _s.sound, bars: _f[$ "bars"] ?? 0, cut: _f[$ "cut"] == undefined ? 0 : paused_ms, game_ms: frame_ms, longest_ms: longest_ms, simple: simple, muted: global.silent, codec: support.video_codec };
         array_push(list, _fact);
         demo_log("CLIP " + json_stringify(_fact));
     };
@@ -415,7 +418,8 @@ function ClipsChecks() constructor
         start();
         hold(27);
         // two seconds on, two seconds off, in turns; the first half second of each is not counted
-        cost = { from: current_time + 2000, on: { ms: 0, n: 0, worst: 0, call: 0 }, off: { ms: 0, n: 0, worst: 0, call: 0 }, last: -1 };
+        // the whole window and a surface of the same size take turns in the "on" parts
+        cost = { from: current_time + 2000, on: { ms: 0, n: 0, worst: 0, call: 0 }, off: { ms: 0, n: 0, worst: 0, call: 0 }, surface: { ms: 0, n: 0, worst: 0, call: 0 }, last: -1 };
     };
     static cost_update = function()
     {
@@ -423,9 +427,15 @@ function ClipsChecks() constructor
         if (_t < 0) return;
         var _part = _t div 2000;
         if (_part >= 12) { cost_report(); return; }
-        if (_part != cost.last) { cost.last = _part; gameplay_clip_set_paused(_part % 2 == 1); }
+        var _surface = _part % 4 == 2;
+        if (_part != cost.last)
+        {
+            cost.last = _part;
+            gameplay_clip_set_paused(_part % 2 == 1);
+            if (_part % 2 == 0) set_source(_surface ? window_get_width() : 0, _surface ? window_get_height() : 0);
+        }
         if (_t % 2000 < 500) return;
-        var _c = _part % 2 == 1 ? cost.off : cost.on;
+        var _c = _part % 2 == 1 ? cost.off : (_surface ? cost.surface : cost.on);
         _c.ms += 1000 / max(1, fps_real);
         _c.n++;
         _c.worst = max(_c.worst, delta_time / 1000);
@@ -438,6 +448,10 @@ function ClipsChecks() constructor
             + " ms without recording; gameplay_clip_capture " + string_format(_on.call / max(1, _on.n), 1, 3) + " ms a frame (" + string_format(_s.capture_ms, 1, 3) + " a picture), encoder thread " + string_format(_s.encode_ms, 1, 3)
             + " ms a picture; longest frame " + string_format(_on.worst, 1, 1) + " with, " + string_format(_off.worst, 1, 1) + " without; frames " + string(_on.n) + " / " + string(_off.n) + "; memory "
             + string(round(_s.memory_bytes / 1024)) + " KB, " + string_format(_s.buffer_seconds, 1, 1) + " s in the buffer; " + _s.encoder);
+        var _u = cost.surface;
+        demo_log("COST with a surface of the same size: a frame takes " + string_format(_u.ms / max(1, _u.n), 1, 3) + " ms, gameplay_clip_capture " + string_format(_u.call / max(1, _u.n), 1, 3)
+            + " ms a frame; longest frame " + string_format(_u.worst, 1, 1) + "; frames " + string(_u.n));
+        set_source(0, 0);
         cost = undefined;
     };
     static step_after_cost = function()

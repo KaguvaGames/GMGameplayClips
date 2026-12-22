@@ -55,3 +55,12 @@ If a new GameMaker runtime changes these, the videos get silent and `gameplay_cl
 - Encoders that work on their own thread (GStreamer, MediaCodec) must also be asked for finished **sound** while the game is paused, or a clip saved then ends without its last 0.2 s.
 - Some encoders write colours with the full range of 0 to 255 (Edge on some graphics cards). The file says so, and players follow it; a checker must too.
 - The iOS simulator draws large shapes with noise in them, with and without the recorder.
+- Android, Codec2 (a Pixel 9, 2026-12-22): when the encoder's rows are wider than the picture (stride 1664 for 1616), its input buffer ends at the last
+  byte the picture uses, 48 bytes short of stride x rows x 1.5. Asking for the full size failed every picture ("the encoder's memory is too small").
+  The emulator's sizes (1600, 1280, 640, 368, 320) never have padding, so only a real phone showed it.
+- A save of the whole buffer (seconds 0) must reach back `buffer_seconds` and no further: while a save waits the buffer is not trimmed, and an encoder
+  that runs behind (a slow simulator) left 5.4 s in a 3 s buffer.
+- iPhone (OpenGL ES 2 over Metal): reading the screen in Draw GUI End makes the processor wait for the graphics chip, about 6 ms a frame on an
+  iPhone 13. A surface is read from its own texture and costs 0.5 ms.
+- Real phones get a silent build (`gc_android.ps1 -Silent`, or `global.silent`): master gain 0, and `check_clips.py` then checks that the sound track
+  is there and silent instead of finding the beeps.

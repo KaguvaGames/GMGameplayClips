@@ -25,24 +25,32 @@ Every function is in [docs/GUIDE.md](docs/GUIDE.md).
 Every platform ran the demo's self-test (all functions, wrong calls, pause, clear, stop with open files, 60 pictures a second, hardware and software
 encoder, shutdown) and then `tools/check_clips.py` opened every saved video with another program (PyAV / FFmpeg) and checked its length, size, number of
 pictures, colours of a known picture, that it is the right way up, the time of every picture, and that the sound is in step with the picture.
-Final runs on 2026-12-20, GameMaker runtime 2024.14.4:
+Runs on 2026-12-20, the real phones on 2026-12-22. After the fixes the phones led to, Windows, macOS, Linux, Edge (WebCodecs) and the Android emulator
+(silent: 185 / 0, videos 182 / 0) ran again on 2026-12-22 with the numbers below; the MediaRecorder way was not run again. GameMaker runtime 2024.14.4:
 
 | | Encoder | Self-test | Videos checked |
 |---|---|---|---|
 | Windows 10 (19041) | Media Foundation, Intel Quick Sync H.264 | 191 / 0 | 170 / 0 (this Windows is too old for the game's sound) |
 | macOS 27, Apple M1 | VideoToolbox H.264, AAC | 185 / 0 | 206 / 0 |
 | iOS simulator (iOS 27) | VideoToolbox H.264 (software: the simulator has no hardware encoder), AAC | 184 / 0 | 206 / 0 |
+| iOS simulator, 2026-12-22 (iOS 27.2, iPhone 17e) | the same | 182 / 2 ** | 206 / 0 |
+| iPhone 13 (real phone) | VideoToolbox H.264 (hardware), AAC | 185 / 0 | 182 / 0 * |
+| Pixel 9 (real phone, Android 17) | MediaCodec, Samsung Exynos H.264 (hardware), AAC | 191 / 0 | 196 / 0 * |
 | Android emulator (arm64, Android 15) | MediaCodec H.264, AAC | 185 / 0 | 206 / 0 |
 | Linux (Ubuntu 22.04 library, run on 24.04, VM) | GStreamer VP9 + Opus | 183 / 0 | 206 / 0 |
-| HTML5, Edge | WebCodecs H.264 (hardware), AAC | 169 / 0 | 222 / 0 |
+| HTML5, Edge | WebCodecs H.264 (hardware), AAC | 169 / 0 | 221 / 0 |
 | HTML5, Edge, forced to the fallback | MediaRecorder H.264 + AAC | 161 / 0 | 206 / 0, with looser limits for this way (lengths 0.15 s, missing pictures) |
+
+\* The phones played the game at volume 0, so their sound tracks were checked for length and silence, not for beeps.
+\*\* On the Mac's newer simulator the game itself ran at 9 frames a second (106 ms a frame without recording); two checks of how fast the buffer fills
+failed there. The videos were right.
 
 Pass numbers are checks that passed / failed. Sound against picture, the middle value of each video (+ means the sound comes later): macOS -8 to +11 ms, Android emulator +12 to +53, Linux -45 to +51,
 Edge -31 to -3, its fallback -23 to +10, iOS simulator -77 to +29 (the game ran at 23 frames a second there). People notice from about 45 ms early or 125 ms late.
 
 ![The demo on macOS](docs/screenshots/macos_game.png)
 More: [HTML5](docs/screenshots/html5_game.png), [Windows, playing a clip](docs/screenshots/windows_playback.png),
-[Android emulator, playing a clip](docs/screenshots/android_playback.png).
+[Android emulator, playing a clip](docs/screenshots/android_playback.png), [iPhone 13, playing a clip](docs/screenshots/iphone_playback.png) (saved by the app itself).
 
 ## What it records
 - The game's own picture: the window with or without the GUI, or any surface. No other programs, no notifications, no desktop.
@@ -68,11 +76,15 @@ second (the phone and the VM: their screen's shape). "A frame" is the game's who
 | Android emulator, 1600 x 720 | 5.0 ms | 0.7 ms | 4.5 ms | 2.6 ms | 12 MB |
 | Linux VM, 1024 x 720 | 5.9 ms | 1.8 ms | 4.1 ms | 0.9 ms | 7 MB |
 | iOS simulator | 44 ms | 29 ms | 14 ms | 1.2 ms | 12 MB |
+| iPhone 13, 1552 x 720, the whole window | 6.3 ms | 1.1 ms | 6.1 ms | 2.1 ms | 19 MB |
+| iPhone 13, a surface of the same size | 1.6 ms | 1.1 ms | 0.5 ms | 2.1 ms | 19 MB |
+| Pixel 9, 1616 x 720, the whole window | 3.4 ms | 2.6 ms | 1.0 ms | 8.7 ms | 10 MB |
+| Pixel 9, a surface of the same size | 3.4 ms | 2.6 ms | 0.7 ms | 8.7 ms | 10 MB |
 | HTML5, WebCodecs | 60 fps both | | 0.3 ms | (browser) | 6 MB |
 | HTML5, MediaRecorder | 60 fps both | | 0.2 ms | (browser) | 8 MB |
 
 On real graphics cards the picture is read back without waiting (the copy arrives one to three frames later), so recording costs well under a
-millisecond a frame. The emulator, the VM and the simulator draw with the processor, which makes reading the picture slow there; their numbers
+millisecond a frame; on an iPhone only when it records a surface (see Good to know). The emulator, the VM and the simulator draw with the processor, which makes reading the picture slow there; their numbers
 say little about phones. The longest frame was the same with and without recording everywhere except in those three.
 
 Memory at 1280 x 720, 30 pictures a second and medium quality: about 0.5 MB for each second in the buffer, so about 7.5 MB for 15 seconds, and 5 to 10 MB for the pictures on their way.
@@ -80,6 +92,8 @@ Memory at 1280 x 720, 30 pictures a second and medium quality: about 0.5 MB for 
 
 ## Good to know
 - **A clip can be up to one second longer** than you asked for: a video can only begin at a key picture, and there is one every second.
+- **iPhones and iPads: record a surface,** for example `gameplay_clip_capture(application_surface)` in a Draw event. On an iPhone 13 that cost 0.5 ms a frame; the
+  whole window cost 6 ms, because reading the screen makes the processor wait until the graphics chip has finished the frame.
 - **Old phones and slow PCs:** pictures are dropped rather than letting the game wait; `frames_dropped` counts them. 24 pictures a second or a smaller size help.
 - **Pause it** with `gameplay_clip_set_paused(true)` in menus and advertisements; the video goes on without a gap.
 - **Show the player a sign** when you record, and let the player choose what is shared: names and chat of other players may be in the picture.
@@ -99,9 +113,10 @@ Looked up on 2026-12-20:
   play unusual files. GMGameplayClips is for small clips on phones, desktops and in browsers.
 
 ## Never tried
-- **Real phones:** iPhones, iPads and Android phones. Android ran in the emulator (arm64, Android 15), iOS in the simulator, which has only a software encoder. What recording costs on
-  a real phone, its heat and its battery are unknown: measure it with the demo's test page before you turn it on for everybody.
-- The 32-bit ARM and the x86_64 library for Android were built, not run.
+- **iPads and other phones:** only one iPhone 13 and one Pixel 9 ran the self-test, silent (the game's volume at 0), so on real phones the sound track was
+  checked for its length and silence, not for its timing against the picture. Heat and battery over a long game were not measured.
+- **Saving to the phone's gallery:** "Save Video" in the share menu (iOS asks the player first) was never pressed on a real phone.
+- The 32-bit ARM and the x86_64 libraries for Android were built, not run (the emulator and the Pixel ran the arm64 one).
 - **Sound on Windows 10:** the test PC's Windows is too old for it, so its clips had no sound. The sound was tried on one Windows 11 computer, with the library's own test and not with a game.
 - Hardware encoders on Linux (VA-API, NVIDIA) and H.264 there: the test system had only VP9 and Opus.
 - Browsers other than Edge. Safari and Firefox have WebCodecs or MediaRecorder too, and the extension asks them what they can do.

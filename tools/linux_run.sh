@@ -16,6 +16,7 @@ bash "${GM_LINUX:?set it to your script that builds a GameMaker project for Linu
 grep -a "Error : gml" ${GM_LINUX_OUT:-/tmp}/gmgameplayclips/compile.log && { echo "COMPILE ERRORS"; exit 1; }
 [ $P = game ] && exit 0
 fi
+mkdir -p _dl
 ssh ubuntuvm 'LXRUN_TIMEOUT='${LIMIT:-1200}' lxrun gmgameplayclips GMGAMEPLAYCLIPS_AUTOTEST=1 </dev/null' > _dl/linux.log 2>&1
 grep -v "^PASS" _dl/linux.log
 rm -rf _dl/linux; mkdir -p _dl/linux; timeout 120 scp -q 'ubuntuvm:.config/GMGameplayClips/gmgameplayclips_autotest_*' _dl/linux/ 2>/dev/null

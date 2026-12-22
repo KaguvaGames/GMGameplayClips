@@ -78,7 +78,7 @@ namespace gmgc
                         std::size_t size = 0;
                         std::uint8_t* p = AMediaCodec_getInputBuffer(codec, static_cast<std::size_t>(index), &size);
                         if (p && size >= need) return p;
-                        why = "the encoder's memory is too small";
+                        why = "the encoder's memory is too small (" + std::to_string(size) + " bytes for " + std::to_string(need) + ")";
                         return nullptr;
                     }
                     if (index != AMEDIACODEC_INFO_TRY_AGAIN_LATER) { why = failed("the encoder", index); return nullptr; }
@@ -192,10 +192,13 @@ namespace gmgc
                     AMediaFormat_delete(p);
                 }
                 ssize_t index = -1;
-                const std::size_t size = static_cast<std::size_t>(stride_) * static_cast<std::size_t>(rows_) * 3 / 2;
+                const std::size_t w = static_cast<std::size_t>(format.width), h = static_cast<std::size_t>(format.height), from = static_cast<std::size_t>(f.stride), st = static_cast<std::size_t>(stride_);
+                // up to the last byte the picture uses: Codec2 makes its buffers that long, not stride x rows x 1.5, when the rows are
+                // wider than the picture (a Pixel 9: 1664 for 1616)
+                const std::size_t luma = st * static_cast<std::size_t>(rows_);
+                const std::size_t size = planar_ ? luma + st / 2 * (static_cast<std::size_t>(rows_) / 2) + st / 2 * (h / 2 - 1) + w / 2 : luma + st * (h / 2 - 1) + w;
                 std::uint8_t* to = c_.room(size, index, out(), why);
                 if (!to) return false;
-                const std::size_t w = static_cast<std::size_t>(format.width), h = static_cast<std::size_t>(format.height), from = static_cast<std::size_t>(f.stride), st = static_cast<std::size_t>(stride_);
                 for (std::size_t y = 0; y < h; ++y) std::memcpy(to + y * st, f.nv12 + y * from, w);
                 std::uint8_t* c = to + st * static_cast<std::size_t>(rows_);
                 const std::uint8_t* uv = f.nv12 + h * from;

@@ -144,6 +144,10 @@ def clip(path, fact, late):
             first = 0
     length = (first + len(s)) / rate
     check(name + " sound is as long as the picture", abs(length - (pictures[-1] + step)) < 0.15, "%.3f against %.3f" % (length, pictures[-1] + step))
+    if fact.get("muted"):    # the game played at volume 0 (real phones): the track is there, its beeps can't be
+        check(name + " sound is silent", np.abs(s).max() < 0.01, np.abs(s).max())
+        print(text + ", silent sound track %.2f s" % length)
+        return
     # where beeps start: the loudness of the 1000 Hz tone in pieces of 1 ms
     m = rate // 1000
     env = np.abs(s[: len(s) // m * m].reshape(-1, m)).max(axis=1)

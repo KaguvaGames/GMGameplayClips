@@ -32,7 +32,8 @@ When the picture and the video have different shapes, black bars fill the rest: 
 Gives the recorder this frame's picture. Call it once every frame, in **Draw GUI End**, where the picture is complete. It takes a picture
 only when one is due (30 a second by default), and does nothing while the recorder is off. Without an argument it records the window's
 picture with the GUI. With a surface it records that one, for example `application_surface` to leave the GUI out; draw your GUI
-afterwards.
+afterwards. On iPhones and iPads a surface is much cheaper than the window (an iPhone 13: 0.5 ms a frame
+against 6 ms), because reading the screen makes the processor wait for the graphics chip.
 
 ### `gameplay_clip_stop()`
 Turns the recorder off and forgets the buffer. Saves and a recording that are still open are completed first.

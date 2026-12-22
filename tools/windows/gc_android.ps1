@@ -1,7 +1,7 @@
-param([string]$Out = "D:\gmgameplayclips_work\android", [switch]$Autotest, [int]$Jobs = 4)
+param([string]$Out = "D:\gmgameplayclips_work\android", [switch]$Autotest, [switch]$Silent, [int]$Jobs = 4)
 # Builds the GMGameplayClips demo APK on this laptop, from a COPY of the project (never the repo folder).
 #   powershell -ExecutionPolicy Bypass -File tools\windows\gc_android.ps1
-# -Autotest: the app runs its autotest by itself when it opens and then closes (Android has no environment variables);
+# -Silent (with -Autotest): nothing is heard; for real phones. -Autotest: the app runs its autotest by itself when it opens and then closes (Android has no environment variables);
 #   the APK is then called gmgameplayclips-autotest-... Results: adb logcat, lines with GMGameplayClips.
 # Output: <Out>\gmgameplayclips-demo-debugkey-<yyyyMMdd-HHmm>-<commit>.apk, a release build signed with Android's
 # debug key (install it with: adb install -r <apk>).
@@ -34,6 +34,7 @@ if ($Autotest)
     $t = [IO.File]::ReadAllText($create)
     $n = $t.Replace('os_get_config() == "Autotest"', 'true')
     if ($n -eq $t) { throw "the autotest switch is not in $create any more" }
+    if ($Silent) { $m = $n.Replace('!= "" || false;', '!= "" || true;'); if ($m -eq $n) { throw "the silent switch is not in $create any more" }; $n = $m }
     [IO.File]::WriteAllText($create, $n)
 }
 $pkg = "com.kaguva.gmgameplayclips"

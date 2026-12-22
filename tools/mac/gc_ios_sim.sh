@@ -57,12 +57,14 @@ echo "== simulator"
 if [ -x "$HOME/tools/simlock.sh" ] && [ -z "${IN_SIMLOCK:-}" ]; then IN_SIMLOCK=1 exec "$HOME/tools/simlock.sh" bash "$0" "$WORK"; fi
 UDID=$(xcrun simctl list devices | grep " $SIM_NAME (" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
 if [ -z "$UDID" ]; then
-    RUNTIME=$(xcrun simctl list runtimes | grep -E "^iOS " | grep -v unavailable | tail -1 | sed -E 's/.* - (com\.apple\.[^ ]+).*/\1/')
-    # a current model: the list is sorted by name, so "iPhone 7" would come last and the newest runtime refuses it
-    TYPE=$(xcrun simctl list devicetypes | grep -E "^iPhone SE \(3rd" | head -1 | sed -E 's/.*\((com\.apple\.[^)]+)\).*/\1/')
-    [ -n "$TYPE" ] || TYPE=$(xcrun simctl list devicetypes | grep -E "^iPhone 17 \(" | head -1 | sed -E 's/.*\((com\.apple\.[^)]+)\).*/\1/')
-    [ -n "$TYPE" ] || TYPE=$(xcrun simctl list devicetypes | grep -E "^iPhone 1[5-9] \(" | tail -1 | sed -E 's/.*\((com\.apple\.[^)]+)\).*/\1/')
-    UDID=$(xcrun simctl create "$SIM_NAME" "$TYPE" "$RUNTIME")
+    # the general runtime, not one made for a single new model (iOS-27-2-iPhone19-4)
+    RUNTIME=$(xcrun simctl list runtimes | grep -E "^iOS " | grep -v unavailable | grep -vE "SimRuntime\.iOS-[0-9-]+-iPhone" | tail -1 | sed -E 's/.* - (com\.apple\.[^ ]+).*/\1/')
+    # a model this runtime accepts: newer runtimes drop older phones (iOS 27.2 refuses the iPhone SE), so try the small ones first, then any
+    UDID=""
+    for TYPE in $( (xcrun simctl list devicetypes | grep -E "^iPhone (SE \(3rd|1[5-9]e? \(|17 \()"; xcrun simctl list devicetypes | grep -E "^iPhone ") | sed -E 's/.*\((com\.apple\.[^)]+)\).*/\1/'); do
+        UDID=$(xcrun simctl create "$SIM_NAME" "$TYPE" "$RUNTIME" 2>/dev/null) && [ -n "$UDID" ] && break
+        UDID=""
+    done
     echo "created $SIM_NAME $UDID ($TYPE, $RUNTIME)"
 fi
 xcrun simctl boot "$UDID" 2>/dev/null
