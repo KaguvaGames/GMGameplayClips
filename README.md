@@ -20,6 +20,19 @@ gameplay_clip_save_last("best.mp4", 15, function(_e)
 
 Every function is in [docs/GUIDE.md](docs/GUIDE.md).
 
+## When to use it
+
+**A good choice for:**
+
+- Saving the last 15 seconds after a great moment, on phones, computers and in browsers.
+- Small downloads: it uses the video encoder of the system or browser, so it ships none of its own.
+
+**Better with something else:**
+
+- One still picture to share: GameMaker's screen_save or surface_save is enough.
+- Other formats, or recording frame by frame: use GMFFmpeg, which adds about 5 to 12 MB to the download.
+- Clips with sound on older Windows 10: it records only the picture there, so ask players to use their own recorder.
+
 ## Results by platform
 
 Every platform ran the demo's self-test (all functions, wrong calls, pause, clear, stop with open files, 60 pictures a second, hardware and software
