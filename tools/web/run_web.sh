@@ -5,7 +5,7 @@
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; WORK="${1:?work folder}"; mkdir -p "$WORK"
 if [ -z "${NOBUILD:-}" ]; then
-    powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$ROOT/../GameNetworkingSockets/tools/html5_check/build_html5.ps1")" \
+    powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$ROOT/tools/web/build_html5.ps1")" \
         -Project "$(cygpath -w "$ROOT/source/GMGameplayClips_gml/GMGameplayClips.yyp")" -Out "$(cygpath -w "$WORK")"
     [ -f "$WORK/out/game.zip" ] || { echo "BUILD FAILED"; grep -iE "error" "$WORK/build.log" | head -20; exit 1; }
     tr -d "\000" < "$WORK/build.log" | grep -aiE "error : gml" && { echo "COMPILE ERRORS"; exit 1; }

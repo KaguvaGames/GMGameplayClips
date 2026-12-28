@@ -9,7 +9,7 @@
 //   {"shot": "name"}                        screenshot -> name.png
 //   {"save": true}                          the videos named in the log go to serve.py's --save folder
 //   {"until": "text", "timeout": ms}        wait until a console line contains text
-// Writes <outdir>/console.txt. Based on GameNetworkingSockets/tools/html5_check/cdp.mjs.
+// Writes <outdir>/console.txt.
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
