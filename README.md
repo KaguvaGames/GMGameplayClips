@@ -139,9 +139,9 @@ Looked up on 2026-12-20:
 
 ## Support
 
-GMGameplayClips is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva Games
+GMGameplayClips is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva
 on Ko-fi: https://ko-fi.com/kaguva. Tips pay for new extensions and test devices. They are never required.
 
 ## Licence
-[LICENSE](LICENSE): free, also in games you sell, with the credit line "Uses GMGameplayClips by Kaguva Games". Others' work: [LICENSE-THIRD-PARTY.txt](LICENSE-THIRD-PARTY.txt).
+[LICENSE](LICENSE): free, also in games you sell, with the credit line "Uses GMGameplayClips by Kaguva". Others' work: [LICENSE-THIRD-PARTY.txt](LICENSE-THIRD-PARTY.txt).
 Testing: [docs/TESTING.md](docs/TESTING.md). How it works inside: [docs/HANDOFF.md](docs/HANDOFF.md).
